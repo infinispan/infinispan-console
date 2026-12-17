@@ -69,10 +69,16 @@ const ContainerDataProvider = ({ children }) => {
   }, [cm, loadingCaches]);
 
   const reload = useCallback(() => {
+    setError('');
+    setErrorCaches('');
     setLoading(true);
+    // The caches list lives in this provider, so it must be refetched explicitly;
+    // reloading only the cache manager leaves newly created caches invisible.
+    setLoadingCaches(true);
   }, []);
 
   const reloadCaches = useCallback(() => {
+    setErrorCaches('');
     setLoadingCaches(true);
   }, []);
 
