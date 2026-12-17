@@ -620,6 +620,8 @@
     "info": {
       "breadcrumb": "Detail of cache {{cacheName}}",
       "error": "An error occurred while loading {{cacheName}}",
+      "not-found-title": "Cache '{{cacheName}}' not found",
+      "not-found-description": "The cache does not exist. Check the name in the URL or return to the home page.",
       "features": "Features",
       "aliases": "Aliases",
       "add-alias": "Edit",
