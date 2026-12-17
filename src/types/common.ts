@@ -7,6 +7,8 @@ export interface ActionResponse {
   message: string;
   success: boolean;
   data?: string;
+  /** HTTP status code of the failed request, when available. */
+  status?: number;
 }
 
 export interface ServiceCall {
