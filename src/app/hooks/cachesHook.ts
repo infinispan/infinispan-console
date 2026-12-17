@@ -42,9 +42,9 @@ export function useCacheEntries() {
 }
 
 export function useCacheDetail() {
-  const { cache, loading, error, loadCache, reload, cacheManager } = useContext(CacheMetadataContext);
+  const { cache, loading, error, notFound, loadCache, reload, cacheManager } = useContext(CacheMetadataContext);
 
-  return { cache, loading, error, loadCache, reload, cacheManager };
+  return { cache, loading, error, notFound, loadCache, reload, cacheManager };
 }
 
 export function useDeleteCache(cacheName: string) {

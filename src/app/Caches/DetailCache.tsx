@@ -62,6 +62,7 @@ import { InfinispanComponentStatus } from '@app/Common/InfinispanComponentStatus
 import { PageHeader } from '@patternfly/react-component-groups';
 import { UpdateAliasCache } from '@app/Caches/UpdateAliasCache';
 import { NotAuthorized } from '@app/NotAuthorized/NotAuthorized';
+import { NotFound } from '@app/NotFound/NotFound';
 import { DeleteCache } from '@app/Caches/DeleteCache';
 import { QueryHistory } from '@app/Caches/Query/QueryHistory';
 import { QueryContextProvider } from '@app/providers/QueryContextProvider';
@@ -72,7 +73,7 @@ const DetailCache = (props: { cacheName: string }) => {
   const navigate = useNavigate();
   const { theme } = useContext(ThemeContext);
   const { connectedUser } = useConnectedUser();
-  const { loading, error, cache, cacheManager, loadCache } = useCacheDetail();
+  const { loading, error, notFound, cache, cacheManager, loadCache } = useCacheDetail();
   const [activeTabKey1, setActiveTabKey1] = useState<number | string>('');
   const [activeTabKey2, setActiveTabKey2] = useState<number | string>(10);
   const [isOpen, setIsOpen] = useState(false);
@@ -537,6 +538,15 @@ const DetailCache = (props: { cacheName: string }) => {
 
   if (!loading && !isCacheReader && !isCacheMonitor && !isAdmin) {
     return <NotAuthorized description={t('not-auth-page.cache-no-read', { cacheName: cacheName })} />;
+  }
+
+  if (!loading && notFound) {
+    return (
+      <NotFound
+        title={t('caches.info.not-found-title', { cacheName: cacheName })}
+        description={t('caches.info.not-found-description')}
+      />
+    );
   }
 
   return (
