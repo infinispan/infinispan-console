@@ -10,6 +10,8 @@ interface CacheMetadataState {
   cache: DetailedInfinispanCache | undefined;
   loading: boolean;
   error: string;
+  /** True when the requested cache does not exist (HTTP 404). */
+  notFound: boolean;
   /** Incremented on each load/reload to trigger the fetch effect. */
   fetchId: number;
 }
@@ -22,7 +24,7 @@ type CacheMetadataAction =
       cacheManager: CacheManager;
     }
   | { type: 'FETCH_PARTIAL'; cache: DetailedInfinispanCache }
-  | { type: 'FETCH_ERROR'; error: string }
+  | { type: 'FETCH_ERROR'; error: string; notFound?: boolean }
   | { type: 'RELOAD' };
 
 const initialState: CacheMetadataState = {
@@ -31,6 +33,7 @@ const initialState: CacheMetadataState = {
   cache: undefined,
   loading: false,
   error: '',
+  notFound: false,
   fetchId: 0
 };
 
@@ -43,6 +46,7 @@ function metadataReducer(state: CacheMetadataState, action: CacheMetadataAction)
         cacheName: action.name,
         loading: true,
         error: '',
+        notFound: false,
         fetchId: state.fetchId + 1
       };
     case 'RELOAD':
@@ -50,6 +54,7 @@ function metadataReducer(state: CacheMetadataState, action: CacheMetadataAction)
         ...state,
         loading: true,
         error: '',
+        notFound: false,
         fetchId: state.fetchId + 1
       };
     case 'FETCH_SUCCESS':
@@ -58,20 +63,23 @@ function metadataReducer(state: CacheMetadataState, action: CacheMetadataAction)
         cache: action.cache,
         cacheManager: action.cacheManager,
         loading: false,
-        error: ''
+        error: '',
+        notFound: false
       };
     case 'FETCH_PARTIAL':
       return {
         ...state,
         cache: action.cache,
         loading: false,
-        error: ''
+        error: '',
+        notFound: false
       };
     case 'FETCH_ERROR':
       return {
         ...state,
         loading: false,
-        error: action.error
+        error: action.error,
+        notFound: action.notFound ?? false
       };
   }
 }
@@ -84,6 +92,7 @@ interface CacheMetadataContextValue {
   cache: DetailedInfinispanCache;
   loading: boolean;
   error: string;
+  notFound: boolean;
   /** Whether entries should be loaded (encoding is available). */
   entriesAvailable: boolean;
   loadCache: (name: string) => void;
@@ -96,6 +105,7 @@ const defaultValue: CacheMetadataContextValue = {
   cache: undefined as unknown as DetailedInfinispanCache,
   loading: false,
   error: '',
+  notFound: false,
   entriesAvailable: false,
   loadCache: () => {},
   reload: () => {}
@@ -152,7 +162,11 @@ export const CacheMetadataProvider = ({ children }: { children: React.ReactNode 
         if (cancelled) return;
 
         if (!eitherHealth.isRight()) {
-          dispatch({ type: 'FETCH_ERROR', error: eitherHealth.value.message });
+          dispatch({
+            type: 'FETCH_ERROR',
+            error: eitherHealth.value.message,
+            notFound: eitherDetail.value.status === 404 || eitherHealth.value.status === 404
+          });
           return;
         }
 
@@ -197,6 +211,7 @@ export const CacheMetadataProvider = ({ children }: { children: React.ReactNode 
     cache: state.cache as DetailedInfinispanCache,
     loading: state.loading,
     error: state.error,
+    notFound: state.notFound,
     entriesAvailable,
     loadCache,
     reload

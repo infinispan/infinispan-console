@@ -24,11 +24,13 @@ export class FetchCaller {
     text?: boolean
   ): Promise<Either<any, any>> {
     const promise: Promise<Response> = this.fetch(url, 'GET', customHeaders);
+    let status: number | undefined;
     return promise
       .then((response): Promise<any> => {
         if (response.ok) {
           return text ? response.text() : response.json();
         }
+        status = response.status;
         return response.text().then((text) => {
           throw text;
         });
@@ -36,7 +38,7 @@ export class FetchCaller {
       .then((data) => {
         return right(transformer(data));
       })
-      .catch((err) => left(this.mapError(err, 'Unexpected error retrieving data.')));
+      .catch((err) => left({ ...this.mapError(err, 'Unexpected error retrieving data.'), status }));
   }
 
   /**
