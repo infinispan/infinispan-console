@@ -24,63 +24,83 @@ const ContainerDataProvider = ({ children }) => {
   const [errorCaches, setErrorCaches] = useState(initialContext.errorCaches);
   const [loadingCaches, setLoadingCaches] = useState(initialContext.loadingCaches);
 
-  useEffect(() => {
-    if (loading && (connectedUser.name != '' || ConsoleServices.authentication().isNotSecured())) {
-      ConsoleServices.dataContainer()
-        .getDefaultCacheManager()
-        .then((eitherCm) => {
-          if (eitherCm.isRight()) {
-            setCm(eitherCm.value);
-          } else {
-            setError(eitherCm.value.message);
-          }
-        })
-        .finally(() => setLoading(false));
-    }
-  }, [loading, connectedUser]);
+  const [managerReloadKey, setManagerReloadKey] = useState(0);
+  const [cachesReloadKey, setCachesReloadKey] = useState(0);
+  const isNotSecured = ConsoleServices.authentication().isNotSecured();
+  const canLoadManager = connectedUser.name !== '' || isNotSecured;
+  const reloadCacheAcl = isNotSecured ? undefined : reloadAcl;
+  // Only the first manager response should trigger a cache fetch.
+  const hasManager = !!cm;
 
   useEffect(() => {
-    if (loadingCaches && cm) {
-      const fetchCaches = () =>
-        ConsoleServices.dataContainer()
-          .getCaches()
-          .then((either) => {
-            if (either.isRight()) {
-              setCaches(either.value);
-            } else {
-              setErrorCaches(either.value.message);
-            }
-          })
-          .finally(() => setLoadingCaches(false));
+    if (!canLoadManager) return;
 
-      if (ConsoleServices.authentication().isNotSecured()) {
-        fetchCaches();
-      } else {
-        reloadAcl().then((r) => {
-          if (r) {
-            fetchCaches();
-          } else {
-            setErrorCaches('Unable to load ACL for caches. Reconnect');
-            setLoadingCaches(false);
-          }
-        });
+    let cancelled = false;
+    ConsoleServices.dataContainer()
+      .getDefaultCacheManager()
+      .then((eitherCm) => {
+        if (cancelled) return;
+
+        if (eitherCm.isRight()) {
+          setCm(eitherCm.value);
+        } else {
+          setError(eitherCm.value.message);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canLoadManager, managerReloadKey]);
+
+  useEffect(() => {
+    if (!hasManager) return;
+
+    let cancelled = false;
+    const fetchCaches = async () => {
+      if (reloadCacheAcl) {
+        const aclLoaded = await reloadCacheAcl();
+        if (cancelled) return;
+        if (!aclLoaded) {
+          setErrorCaches('Unable to load ACL for caches. Reconnect');
+          return;
+        }
       }
-    }
-  }, [cm, loadingCaches]);
 
-  const reload = useCallback(() => {
-    setError('');
-    setErrorCaches('');
-    setLoading(true);
-    // The caches list lives in this provider, so it must be refetched explicitly;
-    // reloading only the cache manager leaves newly created caches invisible.
-    setLoadingCaches(true);
-  }, []);
+      const either = await ConsoleServices.dataContainer().getCaches();
+      if (cancelled) return;
+
+      if (either.isRight()) {
+        setCaches(either.value);
+      } else {
+        setErrorCaches(either.value.message);
+      }
+    };
+
+    fetchCaches().finally(() => {
+      if (!cancelled) setLoadingCaches(false);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasManager, reloadCacheAcl, cachesReloadKey]);
 
   const reloadCaches = useCallback(() => {
     setErrorCaches('');
     setLoadingCaches(true);
+    setCachesReloadKey((key) => key + 1);
   }, []);
+
+  const reload = useCallback(() => {
+    setError('');
+    setLoading(true);
+    setManagerReloadKey((key) => key + 1);
+    reloadCaches();
+  }, [reloadCaches]);
 
   const contextValue = {
     loading: loading,
