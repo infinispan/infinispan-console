@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Badge,
   Bullseye,
@@ -71,13 +71,11 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
   const { caches, errorCaches, loadingCaches, reloadCaches } = useCaches();
   const { cm } = useDataContainer();
 
-  const [filteredCaches, setFilteredCaches] = useState<CacheInfo[]>([]);
   const [selectedCacheFeature, setSelectedCacheFeature] = useState<string[]>([]);
   const [selectedCacheType, setSelectedCacheType] = useState<string[]>([]);
   const [selectedCacheStatus, setSelectedCacheStatus] = useState<string[]>([]);
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
   const [searchValue, setSearchValue] = useState<string>('');
-  const [rows, setRows] = useState<CacheInfo[] | null>(null);
 
   const containerRef = React.useRef<HTMLDivElement>(null);
   const toggleRef = React.useRef<HTMLButtonElement>(null);
@@ -88,7 +86,6 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
   const isAdmin = ConsoleServices.security().hasConsoleACL(ConsoleACL.ADMIN, connectedUser);
   const isCreator = ConsoleServices.security().hasConsoleACL(ConsoleACL.CREATE, connectedUser);
   const canCreateCache = ConsoleServices.security().hasConsoleACL(ConsoleACL.CREATE, connectedUser);
-  const [rowsLoading, setRowsLoading] = useState<boolean>(true);
 
   const [cachesPagination, setCachesPagination] = useLocalStorage('caches-table', {
     page: 1,
@@ -103,19 +100,35 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
     return cacheInfo.status == 'IGNORED';
   };
 
-  const onFilter = (cache: CacheInfo) => {
-    const matchesTypeValue = selectedCacheType.includes(cache.type);
-    const matchesFeatureValue = selectedCacheFeature.some(
-      (feature) => cache.features[CacheFeatureFilter[feature]] == true
-    );
-    const matchesStatusValue = selectedCacheStatus.includes(CacheStatus[cache.status]);
+  const filteredCaches = useMemo(() => {
+    if (!searchValue && !areSelectionsPresent) return caches;
 
-    return (
-      (selectedCacheType.length === 0 || matchesTypeValue) &&
-      (selectedCacheFeature.length === 0 || matchesFeatureValue) &&
-      (selectedCacheStatus.length === 0 || matchesStatusValue)
-    );
-  };
+    return caches.filter((cache) => {
+      const matchesSearch =
+        !searchValue ||
+        onSearch(searchValue, cache.name) ||
+        cache.aliases.some((alias) => onSearch(searchValue, alias));
+      return (
+        matchesSearch &&
+        (selectedCacheType.length === 0 || selectedCacheType.includes(cache.type)) &&
+        (selectedCacheFeature.length === 0 ||
+          selectedCacheFeature.some((feature) => cache.features[CacheFeatureFilter[feature]])) &&
+        (selectedCacheStatus.length === 0 || selectedCacheStatus.includes(CacheStatus[cache.status]))
+      );
+    });
+  }, [caches, searchValue, areSelectionsPresent, selectedCacheType, selectedCacheFeature, selectedCacheStatus]);
+
+  const { page: savedPage, perPage } = cachesPagination;
+  const lastPage = Math.ceil(filteredCaches.length / perPage);
+  const page = Math.max(1, Math.min(savedPage, lastPage));
+  const start = (page - 1) * perPage;
+  const rows = filteredCaches.slice(start, start + perPage);
+
+  useEffect(() => {
+    if (!loadingCaches && !errorCaches && savedPage !== page) {
+      setCachesPagination({ page, perPage });
+    }
+  }, [loadingCaches, errorCaches, savedPage, page, perPage, setCachesPagination]);
 
   useEffect(() => {
     if (!loadingCaches) {
@@ -134,37 +147,8 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
       }
 
       props.setCachesCount(caches.length);
-      setFilteredCaches(caches);
     }
   }, [caches, errorCaches, loadingCaches]);
-
-  useEffect(() => {
-    if (filteredCaches) {
-      const initSlice = (cachesPagination.page - 1) * cachesPagination.perPage;
-      const updateRows = filteredCaches.slice(initSlice, initSlice + cachesPagination.perPage);
-      setRows(updateRows);
-    }
-  }, [cachesPagination, filteredCaches]);
-
-  useEffect(() => {
-    if (rows != null) {
-      setRowsLoading(false);
-    }
-  }, [rows]);
-
-  useEffect(() => {
-    setFilteredCaches(
-      caches
-        .filter(
-          (cache) =>
-            // on cache name
-            onSearch(searchValue, cache.name) ||
-            // on aliases
-            cache.aliases.map((alias) => onSearch(searchValue, alias)).filter((r) => r).length > 0
-        )
-        .filter(onFilter)
-    );
-  }, [searchValue, selectedCacheFeature, selectedCacheType, selectedCacheStatus]);
 
   const columnNames = {
     name: t('cache-managers.cache-name'),
@@ -172,7 +156,7 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
     mode: t('cache-managers.cache-mode'),
     health: t('cache-managers.cache-health'),
     features: t('cache-managers.cache-features'),
-    status: t('cache-managers.cache-status')
+    status: t('cache-managers.cache-filter-status-label')
   };
 
   const onSetPage = (_event, pageNumber) => {
@@ -208,11 +192,6 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
       cacheName: cacheName,
       action: 'available'
     });
-  };
-
-  const closeDeleteModal = (deleteDone: boolean) => {
-    if (deleteDone) setFilteredCaches(filteredCaches.filter((cacheInfo) => cacheInfo.name !== cacheAction.cacheName));
-    setCacheAction({ cacheName: '', action: '' });
   };
 
   const onLabelDelete = (category: string, label: string) => {
@@ -690,8 +669,8 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
       <Pagination
         data-cy="paginationArea"
         itemCount={filteredCaches.length}
-        perPage={cachesPagination.perPage}
-        page={cachesPagination.page}
+        perPage={perPage}
+        page={page}
         onSetPage={onSetPage}
         widgetId="pagination-caches"
         onPerPageSelect={onPerPageSelect}
@@ -765,19 +744,6 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
   }
 
   const displayEmptyState = () => {
-    if (rowsLoading || rows == null) {
-      return (
-        <Bullseye>
-          <EmptyState
-            variant={EmptyStateVariant.sm}
-            icon={Spinner}
-            headingLevel="h4"
-            titleText={<>{t('cache-managers.loading-caches')}</>}
-          ></EmptyState>
-        </Bullseye>
-      );
-    }
-
     return (
       <Bullseye>
         <EmptyState
@@ -786,7 +752,7 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
           icon={SearchIcon}
           headingLevel="h2"
         >
-          <EmptyStateBody>{t('cache-managers.no-caches-body')}</EmptyStateBody>
+          <EmptyStateBody>{t('cache-managers.no-filter-cache-body')}</EmptyStateBody>
         </EmptyState>
       </Bullseye>
     );
@@ -805,7 +771,7 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
 
   return (
     <React.Fragment>
-      {!loadingCaches && !rowsLoading && caches.length == 0 ? (
+      {caches.length === 0 ? (
         emptyPage
       ) : (
         <>
@@ -822,7 +788,7 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
               </Tr>
             </Thead>
             <Tbody>
-              {rowsLoading || rows == null || rows.length == 0 ? (
+              {rows.length === 0 ? (
                 <Tr>
                   <Td colSpan={6}>{displayEmptyState()}</Td>
                 </Tr>
@@ -853,7 +819,7 @@ const CacheTableDisplay = (props: { setCachesCount: (count: number) => void; isV
           <DeleteCache
             cacheName={cacheAction.cacheName}
             isModalOpen={cacheAction.action == 'delete'}
-            closeModal={closeDeleteModal}
+            closeModal={() => setCacheAction({ cacheName: '', action: '' })}
           />
           <IgnoreCache
             cacheName={cacheAction.cacheName}

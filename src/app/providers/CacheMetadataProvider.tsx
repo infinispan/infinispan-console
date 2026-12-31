@@ -31,7 +31,7 @@ const initialState: CacheMetadataState = {
   cacheName: '',
   cacheManager: undefined,
   cache: undefined,
-  loading: false,
+  loading: true,
   error: '',
   notFound: false,
   fetchId: 0
@@ -157,7 +157,8 @@ export const CacheMetadataProvider = ({ children }: { children: React.ReactNode 
           return;
         }
 
-        // Cache may be unhealthy but existing — try health + config fallback
+        // A successful fallback can still identify an existing, unhealthy cache.
+        const detailNotFound = eitherDetail.value.status === 404;
         const eitherHealth = await ConsoleServices.caches().retrieveHealth(name);
         if (cancelled) return;
 
@@ -165,7 +166,7 @@ export const CacheMetadataProvider = ({ children }: { children: React.ReactNode 
           dispatch({
             type: 'FETCH_ERROR',
             error: eitherHealth.value.message,
-            notFound: eitherDetail.value.status === 404 || eitherHealth.value.status === 404
+            notFound: detailNotFound || eitherHealth.value.status === 404
           });
           return;
         }
@@ -186,7 +187,8 @@ export const CacheMetadataProvider = ({ children }: { children: React.ReactNode 
         } else {
           dispatch({
             type: 'FETCH_ERROR',
-            error: eitherConfig.value.message
+            error: eitherConfig.value.message,
+            notFound: detailNotFound || eitherConfig.value.status === 404
           });
         }
       } catch {
