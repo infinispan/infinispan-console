@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom';
 const DetailCachePage = () => {
   const cacheName = useParams()['cacheName'] as string;
   return (
-    <CacheDetailProvider>
+    <CacheDetailProvider key={cacheName}>
       <DetailCache cacheName={cacheName} />
     </CacheDetailProvider>
   );

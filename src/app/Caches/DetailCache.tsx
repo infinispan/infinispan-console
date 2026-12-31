@@ -85,7 +85,7 @@ const DetailCache = (props: { cacheName: string }) => {
 
   useEffect(() => {
     loadCache(cacheName);
-  }, []);
+  }, [cacheName, loadCache]);
 
   useEffect(() => {
     if (activeTabKey1 != '' || !cache) {
@@ -536,10 +536,6 @@ const DetailCache = (props: { cacheName: string }) => {
     return <PageHeader title={cache.name} subtitle={''} actionMenu={displayActions} label={buildFeaturesChip()} />;
   };
 
-  if (!loading && !isCacheReader && !isCacheMonitor && !isAdmin) {
-    return <NotAuthorized description={t('not-auth-page.cache-no-read', { cacheName: cacheName })} />;
-  }
-
   if (!loading && notFound) {
     return (
       <NotFound
@@ -547,6 +543,10 @@ const DetailCache = (props: { cacheName: string }) => {
         description={t('caches.info.not-found-description')}
       />
     );
+  }
+
+  if (!loading && !isCacheReader && !isCacheMonitor && !isAdmin) {
+    return <NotAuthorized description={t('not-auth-page.cache-no-read', { cacheName: cacheName })} />;
   }
 
   return (
